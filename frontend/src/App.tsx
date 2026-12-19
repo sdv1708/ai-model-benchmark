@@ -1,255 +1,174 @@
 import { useState } from 'react'
+import { Badge } from '@astryxdesign/core/Badge'
+import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
+import { Grid } from '@astryxdesign/core/Grid'
+import { Heading } from '@astryxdesign/core/Heading'
+import { HStack } from '@astryxdesign/core/HStack'
+import { Icon } from '@astryxdesign/core/Icon'
+import { Link } from '@astryxdesign/core/Link'
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
+import { Spinner } from '@astryxdesign/core/Spinner'
+import {
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+} from '@astryxdesign/core/Table'
+import { Text } from '@astryxdesign/core/Text'
+import { TopNav } from '@astryxdesign/core/TopNav'
+import { VisuallyHidden } from '@astryxdesign/core/VisuallyHidden'
+import { VStack } from '@astryxdesign/core/VStack'
 import { usePendingFocus } from './usePendingFocus'
 import ComparisonView from './ComparisonView'
 import DecisionView from './DecisionView'
-import TableScroll from './TableScroll'
 import { EngineeringAnalysis } from './EngineeringView'
 import { compareWorkbooks } from './comparisons'
 import type { ComparisonResponse } from './comparisons'
 import { loadSampleWorkbook } from './workbooks'
 import type { NormalizedWorkbook, PerformanceRecord } from './workbooks'
+import { DataTable, decimal, percent, whole } from './ui'
+import { SweepChart } from './charts'
+import type { ChartSeries } from './charts'
 
-const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
-const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
-
-function Icon({
-  name,
-  size = 20,
-}: {
-  name: 'spark' | 'upload' | 'arrow' | 'file' | 'check' | 'warning'
-  size?: number
-}) {
-  const paths = {
-    spark: (
-      <>
-        <path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Z" />
-        <path d="m19 17 .7 2.3L22 20l-2.3.7L19 23l-.7-2.3L16 20l2.3-.7L19 17Z" />
-      </>
-    ),
-    upload: (
-      <>
-        <path d="M12 16V3m0 0L7 8m5-5 5 5" />
-        <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-      </>
-    ),
-    arrow: (
-      <>
-        <path d="M4 12h16m-7-7 7 7-7 7" />
-      </>
-    ),
-    file: (
-      <>
-        <path d="M7 2h7l5 5v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
-        <path d="M14 2v6h5M8 13h8m-8 4h8" />
-      </>
-    ),
-    check: <path d="m5 12 4 4L19 6" />,
-    warning: (
-      <>
-        <path d="M12 3 2 21h20L12 3Z" />
-        <path d="M12 9v5m0 3h.01" />
-      </>
-    ),
-  }
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[name]}
-    </svg>
-  )
-}
-
-function MetricCard({
-  label,
-  value,
-  unit,
-  note,
-  tone,
-}: {
-  label: string
-  value: string
-  unit: string
-  note: string
-  tone?: 'accent'
-}) {
-  return (
-    <div className={`metric-card ${tone === 'accent' ? 'metric-card-accent' : ''}`}>
-      <span className="metric-label">{label}</span>
-      <div className="metric-value">
-        {value}
-        <span>{unit}</span>
-      </div>
-      <p>{note}</p>
-    </div>
-  )
-}
+/** Illustrative curves for the empty state; the page labels them as example data. */
+const exampleSeries: ChartSeries[] = [
+  {
+    name: 'Model A',
+    slot: 0,
+    points: [
+      { x: 1, y: 120 },
+      { x: 2, y: 230 },
+      { x: 4, y: 430 },
+      { x: 8, y: 780 },
+      { x: 16, y: 1300 },
+      { x: 32, y: 1950 },
+      { x: 64, y: 2400 },
+    ],
+  },
+  {
+    name: 'Model B',
+    slot: 1,
+    points: [
+      { x: 1, y: 150 },
+      { x: 2, y: 290 },
+      { x: 4, y: 520 },
+      { x: 8, y: 760 },
+      { x: 16, y: 950 },
+      { x: 32, y: 1020 },
+      { x: 64, y: 1050 },
+    ],
+  },
+]
 
 function RecordTable({ records }: { records: PerformanceRecord[] }) {
-  const maxThroughput = Math.max(...records.map((record) => record.throughput), 1)
   return (
-    <TableScroll label="Normalized configurations">
-      <table aria-label="Normalized configurations">
-        <thead>
-          <tr>
-            <th scope="col">Batch</th>
-            <th scope="col">
-              Throughput <span>tokens/s</span>
-            </th>
-            <th scope="col">
-              Per box <span>tokens/s</span>
-            </th>
-            <th scope="col">
-              TTFT <span>ms</span>
-            </th>
-            <th scope="col">
-              Gen speed <span>tokens/s/user</span>
-            </th>
-            <th scope="col">
-              Requests <span>/ minute</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {records.map((record, index) => (
-            <tr key={`${record.batch_size}-${index}`}>
-              <th scope="row">
-                <span className="batch-pill">{record.batch_size}</span>
-              </th>
-              <td>
-                <div className="bar-cell">
-                  <span className="bar-track" aria-hidden="true">
-                    <span
-                      style={{
-                        width: `${Math.max(4, (record.throughput / maxThroughput) * 100)}%`,
-                      }}
-                    />
-                  </span>
-                  <strong>{whole.format(record.throughput)}</strong>
-                </div>
-              </td>
-              <td>{whole.format(record.throughput_per_box)}</td>
-              <td>{whole.format(record.ttft_ms)}</td>
-              <td>{decimal.format(record.gen_speed)}</td>
-              <td>{whole.format(record.rpm)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableScroll>
+    <DataTable label="Normalized configurations">
+      <TableHeader>
+        <TableRow isHeaderRow>
+          <TableHeaderCell scope="col">Batch</TableHeaderCell>
+          <TableHeaderCell scope="col" className="is-numeric">
+            Throughput, tok/s
+          </TableHeaderCell>
+          <TableHeaderCell scope="col" className="is-numeric">
+            Per box, tok/s
+          </TableHeaderCell>
+          <TableHeaderCell scope="col" className="is-numeric">
+            TTFT, ms
+          </TableHeaderCell>
+          <TableHeaderCell scope="col" className="is-numeric">
+            Gen speed, tok/s/user
+          </TableHeaderCell>
+          <TableHeaderCell scope="col" className="is-numeric">
+            Requests/min
+          </TableHeaderCell>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {records.map((record, index) => (
+          <TableRow key={`${record.batch_size}-${index}`}>
+            <TableHeaderCell scope="row">{record.batch_size}</TableHeaderCell>
+            <TableCell className="is-numeric">{whole.format(record.throughput)}</TableCell>
+            <TableCell className="is-numeric">{whole.format(record.throughput_per_box)}</TableCell>
+            <TableCell className="is-numeric">{whole.format(record.ttft_ms)}</TableCell>
+            <TableCell className="is-numeric">{decimal.format(record.gen_speed)}</TableCell>
+            <TableCell className="is-numeric">{whole.format(record.rpm)}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </DataTable>
   )
+}
+
+function best(records: PerformanceRecord[], score: (record: PerformanceRecord) => number) {
+  return records.reduce((top, record) => (score(record) > score(top) ? record : top), records[0])
+}
+
+function unique(values: number[]) {
+  return [...new Set(values)]
 }
 
 function WorkbookPreview({ data, source }: { data: NormalizedWorkbook; source: string }) {
   const records = data.records
-  const peak = records.reduce(
-    (best, record) => (record.throughput > best.throughput ? record : best),
-    records[0],
-  )
-  const fastestStart = Math.min(...records.map((record) => record.ttft_ms))
-  const topGeneration = Math.max(...records.map((record) => record.gen_speed))
-  const inputLengths = [...new Set(records.map((record) => record.input_length))]
-  const outputLengths = [...new Set(records.map((record) => record.output_length))]
-  const cacheLevels = [...new Set(records.map((record) => record.cache_percentage))]
+  const peak = best(records, (record) => record.throughput)
+  const fastestStart = best(records, (record) => -record.ttft_ms)
+  const fastestGeneration = best(records, (record) => record.gen_speed)
 
   return (
-    <section className="preview" aria-labelledby="preview-title">
-      <div className="preview-heading">
-        <div>
-          <div className="eyebrow">
-            <span className="eyebrow-line" /> Normalized preview
-          </div>
-          <h2 id="preview-title">{data.model_name}</h2>
-          <div className="preview-meta">
-            <span className="profile-badge">Profile {data.profile_id}</span>
-            <span>{data.record_count} configurations</span>
-            <span className="meta-divider" aria-hidden="true" />
-            <span title={source}>{source}</span>
-          </div>
-        </div>
-        <span className="success-badge">
-          <Icon name="check" size={15} /> Workbook ready
-        </span>
-      </div>
+    <VStack as="section" gap={5} className="preview" aria-labelledby="preview-title">
+      <VStack gap={2}>
+        <Heading level={2} id="preview-title">
+          {data.model_name}
+        </Heading>
+        <HStack gap={3} align="center" wrap="wrap">
+          <Badge label={`Profile ${data.profile_id}`} className="profile-badge" />
+          <Text type="supporting" color="secondary">
+            {data.record_count} configurations
+          </Text>
+          <Text type="supporting" color="secondary" maxLines={1}>
+            {source}
+          </Text>
+        </HStack>
+      </VStack>
 
-      <div className="metrics-grid">
-        <MetricCard
-          label="Peak throughput"
-          value={whole.format(peak.throughput)}
-          unit="tok/s"
-          note={`At batch size ${peak.batch_size}`}
-          tone="accent"
-        />
-        <MetricCard
-          label="Fastest first token"
-          value={whole.format(fastestStart)}
-          unit="ms"
-          note="Lowest projected TTFT"
-        />
-        <MetricCard
-          label="Generation speed"
-          value={decimal.format(topGeneration)}
-          unit="tok/s"
-          note="Fastest per user"
-        />
-      </div>
+      <MetadataList columns="multi" label={{ position: 'top' }}>
+        <MetadataListItem label="Peak throughput">
+          {whole.format(peak.throughput)} tok/s at batch {peak.batch_size}
+        </MetadataListItem>
+        <MetadataListItem label="Lowest time to first token">
+          {whole.format(fastestStart.ttft_ms)} ms at batch {fastestStart.batch_size}
+        </MetadataListItem>
+        <MetadataListItem label="Fastest generation per user">
+          {decimal.format(fastestGeneration.gen_speed)} tok/s at batch{' '}
+          {fastestGeneration.batch_size}
+        </MetadataListItem>
+        <MetadataListItem label="Input length">
+          {unique(records.map((record) => record.input_length))
+            .map((value) => whole.format(value))
+            .join(', ')}{' '}
+          tokens
+        </MetadataListItem>
+        <MetadataListItem label="Output length">
+          {unique(records.map((record) => record.output_length))
+            .map((value) => whole.format(value))
+            .join(', ')}{' '}
+          tokens
+        </MetadataListItem>
+        <MetadataListItem label="Cache share">
+          {unique(records.map((record) => record.cache_percentage))
+            .map(percent)
+            .join(', ')}
+        </MetadataListItem>
+      </MetadataList>
 
-      <div className="details-grid">
-        <div className="panel configuration-panel">
-          <div className="panel-heading">
-            <div>
-              <div className="eyebrow">Performance by configuration</div>
-              <h3>Batch size changes the picture</h3>
-            </div>
-            <span className="panel-count">{records.length} rows</span>
-          </div>
-          <p className="panel-description">
-            Compare projected throughput, response start, and generation speed across the normalized
-            rows.
-          </p>
-          <RecordTable records={records} />
-        </div>
-        <aside className="panel context-panel" aria-label="Workbook context">
-          <div className="eyebrow">Workbook context</div>
-          <h3>What this projection covers</h3>
-          <dl>
-            <div>
-              <dt>Input length</dt>
-              <dd>{inputLengths.map((value) => whole.format(value)).join(', ')} tokens</dd>
-            </div>
-            <div>
-              <dt>Output length</dt>
-              <dd>{outputLengths.map((value) => whole.format(value)).join(', ')} tokens</dd>
-            </div>
-            <div>
-              <dt>Cache share</dt>
-              <dd>{cacheLevels.map((value) => `${decimal.format(value * 100)}%`).join(', ')}</dd>
-            </div>
-            <div>
-              <dt>Batch sizes</dt>
-              <dd>{records.map((record) => record.batch_size).join(' · ')}</dd>
-            </div>
-          </dl>
-          <div className="projection-note">
-            <span className="note-icon">
-              <Icon name="warning" size={17} />
-            </span>
-            <p>
-              These are workbook projections, not measured production results. Compare
-              configurations before using them in a customer decision.
-            </p>
-          </div>
-        </aside>
-      </div>
-    </section>
+      <RecordTable records={records} />
+      <Text type="supporting" color="secondary" as="p">
+        Workbook projections, not measured production results. Each figure above comes from its own
+        row, so compare configurations before using them in a customer decision.
+      </Text>
+    </VStack>
   )
 }
 
@@ -259,7 +178,7 @@ export default function App() {
   const [source, setSource] = useState('')
   const [loading, setLoading] = useState(false)
   const rememberFocus = usePendingFocus(loading)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; attempt: number } | null>(null)
   const workbook = comparison?.workbooks[selectedWorkbookIndex] ?? null
 
   async function loadWorkbooks(getFiles: () => Promise<File[]>) {
@@ -275,206 +194,183 @@ export default function App() {
       setSelectedWorkbookIndex(0)
       setSource(files.length === 1 ? files[0].name : `${files.length} uploaded files`)
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Something went wrong while loading these workbooks.',
-      )
+      setError({
+        message:
+          cause instanceof Error
+            ? cause.message
+            : 'Something went wrong while loading these workbooks.',
+        attempt: Date.now(),
+      })
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="app-shell">
-      <header className="site-header">
-        <div className="header-inner">
-          <a className="brand" href="/" aria-label="Performance Studio home">
-            <span className="brand-mark">
-              <Icon name="spark" size={20} />
-            </span>
-            <span>
-              PERFORMANCE<span className="brand-light">/STUDIO</span>
-            </span>
-          </a>
-          <span className="header-tag">
-            MODEL INTELLIGENCE <span className="tag-dot" /> 01
-          </span>
-        </div>
-      </header>
+    <VStack minHeight="100dvh">
+      <TopNav
+        heading={
+          <Link href="/" label="Performance Studio home" color="primary" weight="medium">
+            Performance Studio
+          </Link>
+        }
+        endContent={
+          <Text type="supporting" color="secondary">
+            Projection workbench
+          </Text>
+        }
+      />
 
-      <main>
-        <section className="hero" aria-labelledby="hero-title">
-          <div className="hero-glow" aria-hidden="true" />
-          <div className="hero-inner">
-            <div className="hero-copy">
-              <div className="hero-kicker">
-                <span className="pulse-dot" /> WORKBOOK ANALYSIS, SIMPLIFIED
-              </div>
-              <h1 id="hero-title">
-                From raw projections
-                <br />
-                to <em>real clarity.</em>
-              </h1>
-              <p>
-                Upload performance workbooks, compare matching configurations, check customer
-                limits, and inspect engineering evidence.
-              </p>
-              <div className="hero-rule">
-                <span>01</span>
-                <span>Upload workbooks</span>
-                <Icon name="arrow" size={16} />
-                <span>02</span>
-                <span>Check customer fit</span>
-              </div>
-            </div>
-            <div className="hero-graphic" aria-hidden="true">
-              <div className="graphic-grid" />
-              <div className="graphic-orbit orbit-one" />
-              <div className="graphic-orbit orbit-two" />
-              <div className="graphic-core">
-                <span>PERF</span>
-                <strong>↗</strong>
-              </div>
-              <span className="graphic-label label-top">THROUGHPUT / TOK·S</span>
-              <span className="graphic-label label-bottom">LATENCY / MS</span>
-            </div>
-          </div>
-        </section>
+      <VStack as="main" gap={10} className="page">
+        <Grid columns={{ minWidth: 320, max: 2 }} gap={8} align="center">
+          <VStack as="section" gap={4} aria-labelledby="hero-title">
+            <Heading level={1} type="display-3" id="hero-title" textWrap="balance">
+              Check projected model performance against customer limits
+            </Heading>
+            <Text type="large" weight="normal" color="secondary" as="p" textWrap="pretty">
+              Upload performance workbooks, compare matching configurations, check customer limits,
+              and inspect the engineering evidence behind each result.
+            </Text>
+          </VStack>
 
-        <div className="content-wrap">
-          <section className="upload-section" aria-labelledby="upload-title">
-            <div className="section-index">01 / INPUT</div>
-            <div className="upload-layout">
-              <div className="section-copy">
-                <h2 id="upload-title">Start with a sweep.</h2>
-                <p>
-                  Choose one or more Excel workbooks, or explore the sample. Both paths use the same
-                  comparison API.
-                </p>
-                <div className="format-hint">
-                  <Icon name="file" size={17} />
-                  <span>Accepts .xlsx performance workbooks</span>
-                </div>
-              </div>
-              <div className="upload-card">
-                <div className="upload-card-top">
-                  <span className="upload-icon">
-                    <Icon name="upload" size={26} />
-                  </span>
-                  <span className="step-label">ONE OR MANY WORKBOOKS · LIVE ANALYSIS</span>
-                </div>
-                <h3>Bring your data in</h3>
-                <p>Your workbooks are validated, normalized, and aligned when you choose them.</p>
-                <label
-                  className={`file-picker ${loading ? 'is-loading' : ''}`}
-                  htmlFor="workbook-file"
-                >
-                  <Icon name="upload" size={18} />
-                  {loading ? 'Analyzing workbooks…' : 'Choose Excel workbooks'}
-                  <input
-                    id="workbook-file"
-                    type="file"
-                    multiple
-                    accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    disabled={loading}
-                    onChange={(event) => {
-                      const files = Array.from(event.currentTarget.files ?? [])
-                      event.currentTarget.value = ''
-                      if (files.length) void loadWorkbooks(async () => files)
-                    }}
-                  />
-                </label>
-                <div className="upload-divider">
-                  <span>or</span>
-                </div>
-                <button
-                  className="sample-button"
-                  type="button"
+          <Card padding={5}>
+            <VStack as="section" gap={4} aria-labelledby="upload-title">
+              <VStack gap={1}>
+                <Heading level={2} id="upload-title">
+                  Workbooks
+                </Heading>
+                <Text color="secondary" as="p">
+                  Excel performance sweeps. Each one is validated, normalized and aligned by profile
+                  when you choose it.
+                </Text>
+              </VStack>
+              <label className="file-picker">
+                <Icon icon="upload" color="secondary" />
+                <VStack gap={0.5}>
+                  <Text weight="medium">Choose Excel workbooks</Text>
+                  <Text type="supporting" color="secondary" aria-hidden="true">
+                    or drop .xlsx files here
+                  </Text>
+                </VStack>
+                <input
+                  id="workbook-file"
+                  type="file"
+                  multiple
+                  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   disabled={loading}
-                  onClick={() => void loadWorkbooks(async () => [await loadSampleWorkbook()])}
-                >
-                  Load sample workbook <Icon name="arrow" size={17} />
-                </button>
-                <div className="upload-footnote">Sample: Model A · Profile 1</div>
-              </div>
-            </div>
-          </section>
-
-          <div role="status" aria-live="polite" className="sr-only">
-            {loading
-              ? 'Analyzing workbooks'
-              : workbook
-                ? `${comparison?.workbooks.length} workbooks ready`
-                : ''}
-          </div>
-          {error && (
-            <div className="error-banner" role="alert">
-              <span className="error-icon">
-                <Icon name="warning" size={19} />
-              </span>
-              <div>
-                <strong>We couldn’t load those workbooks</strong>
-                <p>{error}</p>
-              </div>
-              <button type="button" onClick={() => setError(null)} aria-label="Dismiss error">
-                ×
-              </button>
-            </div>
-          )}
-          {loading && (
-            <section className="loading-panel" aria-label="Loading workbooks">
-              <span className="loading-spinner" aria-hidden="true" />
-              <div>
-                <h2>Analyzing your workbooks</h2>
-                <p>Validating, normalizing, and aligning projected configurations…</p>
-              </div>
-            </section>
-          )}
-          {workbook ? (
-            <>
-              <nav className="audience-links" aria-label="Analysis views">
-                <span>Explore the results</span>
-                <a href="#workload-title">Customer decision</a>
-                <a href="#engineering-inspection">Engineering inspection</a>
-              </nav>
-              {comparison && (
-                <ComparisonView
-                  data={comparison}
-                  selectedWorkbookIndex={selectedWorkbookIndex}
-                  onSelectWorkbook={setSelectedWorkbookIndex}
+                  onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? [])
+                    event.currentTarget.value = ''
+                    if (files.length) void loadWorkbooks(async () => files)
+                  }}
                 />
-              )}
-              <DecisionView
-                key={`${workbook.model_name}-${workbook.profile_id}`}
-                workbook={workbook}
-                allWorkbooks={comparison?.workbooks}
-              />
-              {comparison && (
-                <div id="engineering-inspection">
-                  <EngineeringAnalysis workbooks={comparison.workbooks} />
-                </div>
-              )}
-              <WorkbookPreview data={workbook} source={source} />
-            </>
-          ) : (
-            !loading && (
-              <section className="empty-panel" aria-labelledby="empty-title">
-                <span className="empty-visual">
-                  <Icon name="file" size={30} />
-                </span>
-                <div className="eyebrow">Your workspace is ready</div>
-                <h2 id="empty-title">No workbook loaded</h2>
-                <p>Upload performance sweeps or load the sample to compare projections here.</p>
-              </section>
-            )
-          )}
-        </div>
-      </main>
-      <footer className="site-footer">
-        <span>PERFORMANCE / STUDIO</span>
-        <span>Projection data should be validated before making deployment decisions.</span>
-      </footer>
-    </div>
+              </label>
+              <HStack gap={3} align="center" wrap="wrap">
+                <Button
+                  label="Load sample workbook"
+                  isDisabled={loading}
+                  onClick={() => void loadWorkbooks(async () => [await loadSampleWorkbook()])}
+                />
+                <Text type="supporting" color="secondary">
+                  Model A, profile 1
+                </Text>
+              </HStack>
+            </VStack>
+          </Card>
+        </Grid>
+
+        <VisuallyHidden role="status" aria-live="polite">
+          {loading
+            ? 'Analyzing workbooks'
+            : workbook
+              ? `${comparison?.workbooks.length} workbooks ready`
+              : ''}
+        </VisuallyHidden>
+
+        {error && (
+          <Banner
+            key={error.attempt}
+            status="error"
+            role="alert"
+            title="Could not load those workbooks"
+            description={error.message}
+            isDismissable
+            dismissLabel="Dismiss error"
+            onDismiss={() => setError(null)}
+          />
+        )}
+
+        {loading && (
+          <HStack as="section" gap={3} align="center" aria-label="Loading workbooks">
+            <Spinner size="lg" aria-hidden />
+            <Text color="secondary">Validating, normalizing and aligning the workbooks</Text>
+          </HStack>
+        )}
+
+        {workbook && comparison ? (
+          <>
+            <HStack as="nav" gap={4} align="center" wrap="wrap" aria-label="Analysis views">
+              <Text type="supporting" color="secondary">
+                Jump to
+              </Text>
+              <Link href="#workload-title">Customer decision</Link>
+              <Link href="#engineering-inspection">Engineering inspection</Link>
+            </HStack>
+            <ComparisonView
+              data={comparison}
+              selectedWorkbookIndex={selectedWorkbookIndex}
+              onSelectWorkbook={setSelectedWorkbookIndex}
+            />
+            <DecisionView
+              key={`${workbook.model_name}-${workbook.profile_id}`}
+              workbook={workbook}
+              allWorkbooks={comparison.workbooks}
+            />
+            <VStack id="engineering-inspection">
+              <EngineeringAnalysis workbooks={comparison.workbooks} />
+            </VStack>
+            <WorkbookPreview data={workbook} source={source} />
+          </>
+        ) : (
+          !loading && (
+            <VStack paddingBlock={6}>
+              <Grid columns={{ minWidth: 320, max: 2 }} gap={10} className="empty-preview">
+                {/* Plain markup: Astryx EmptyState announces itself when it reappears,
+                    which adds a second, empty alert region next to the upload error. */}
+                <VStack gap={3}>
+                  <Icon icon="upload" color="secondary" size="lg" />
+                  <Heading level={2}>No workbook loaded</Heading>
+                  <Text as="p" color="secondary">
+                    Choose workbooks or load the sample to compare projections here.
+                  </Text>
+                  <Text as="p" color="secondary">
+                    Each model becomes a line across its batch sizes, and each customer limit
+                    becomes a rule it has to clear.
+                  </Text>
+                </VStack>
+                <Card padding={5}>
+                  <SweepChart
+                    title="Example: total capacity"
+                    unit="tok/s"
+                    xLabel="Batch size"
+                    series={exampleSeries}
+                    format={(value) => whole.format(value)}
+                    limit={{ label: 'Your limit', value: 1500 }}
+                    interactive={false}
+                  />
+                  <Text type="supporting" color="secondary" as="p">
+                    Example data, not from a workbook.
+                  </Text>
+                </Card>
+              </Grid>
+            </VStack>
+          )
+        )}
+
+        <Text as="p" type="supporting" color="secondary" className="page-footer">
+          Projection data should be validated before making deployment decisions.
+        </Text>
+      </VStack>
+    </VStack>
   )
 }

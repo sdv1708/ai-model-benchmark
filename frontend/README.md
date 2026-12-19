@@ -42,17 +42,32 @@ They do not identify original worksheet coordinates.
 
 ## Source map
 
-| File                                            | Responsibility                                                 |
-| ----------------------------------------------- | -------------------------------------------------------------- |
-| `src/App.tsx`                                   | Application state, upload coordination, and active selections. |
-| `src/ComparisonView.tsx`                        | Aligned model configurations.                                  |
-| `src/DecisionView.tsx`                          | Requirement form and decision evidence.                        |
-| `src/EngineeringView.tsx`                       | Diagnostic metrics, trends, and anomaly sources.               |
-| `src/workbooks.ts`, `src/comparisons.ts`        | Workbook and comparison contracts and helpers.                 |
-| `src/decisions.ts`, `src/engineering.ts`        | Analysis contracts and helpers.                                |
-| `src/TableScroll.tsx`, `src/usePendingFocus.ts` | Table scrolling and pending focus behavior.                    |
-| `src/styles.css`                                | Layout and presentation.                                       |
-| `tests/`                                        | Browser journeys and synthetic fixture generation.             |
+| File                                     | Responsibility                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------- |
+| `src/App.tsx`                            | Application state, upload coordination, and active selections.   |
+| `src/ComparisonView.tsx`                 | Aligned model configurations and batch-size charts.              |
+| `src/DecisionView.tsx`                   | Requirement form and decision evidence.                          |
+| `src/EngineeringView.tsx`                | Diagnostic metrics, trends, and anomaly sources.                 |
+| `src/workbooks.ts`, `src/comparisons.ts` | Workbook and comparison contracts and helpers.                   |
+| `src/decisions.ts`, `src/engineering.ts` | Analysis contracts and helpers.                                  |
+| `src/charts.tsx`                         | Sweep line chart and the meter under each customer check.        |
+| `src/ui.tsx`, `src/usePendingFocus.ts`   | Shared table, select, and section parts; pending focus behavior. |
+| `src/app.css`                            | Layout, chart styles, and what Astryx components do not cover.   |
+| `src/themes/bench/benchTheme.ts`         | Astryx theme source: fonts, accent color, heading weights.       |
+| `tests/`                                 | Browser journeys and synthetic fixture generation.               |
+
+## Design system
+
+The interface is built with [Astryx](https://github.com/meta/astryx) (`@astryxdesign/core`) and a local `bench` theme.
+`frontend/AGENTS.md` is the Astryx guide for agents working here.
+After changing `src/themes/bench/benchTheme.ts`, rebuild the theme:
+
+```bash
+npx astryx theme build src/themes/bench/benchTheme.ts
+```
+
+The theme's built files and `src/astryx-themes.ts` are generated, so Prettier skips them.
+Check the setup with `npx astryx doctor --built .`.
 
 ## State and API boundaries
 
