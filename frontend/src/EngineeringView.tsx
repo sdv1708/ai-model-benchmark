@@ -1,5 +1,24 @@
 import { useEffect, useState } from 'react'
-import TableScroll from './TableScroll'
+import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
+import { Collapsible } from '@astryxdesign/core/Collapsible'
+import { Divider } from '@astryxdesign/core/Divider'
+import { Grid } from '@astryxdesign/core/Grid'
+import { Heading } from '@astryxdesign/core/Heading'
+import { HStack } from '@astryxdesign/core/HStack'
+import { Link } from '@astryxdesign/core/Link'
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
+import { Spinner } from '@astryxdesign/core/Spinner'
+import {
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+} from '@astryxdesign/core/Table'
+import { Text } from '@astryxdesign/core/Text'
+import { VStack } from '@astryxdesign/core/VStack'
 import { analyzeEngineering } from './engineering'
 import type {
   AnomalyFlag,
@@ -9,6 +28,7 @@ import type {
   SourceReference,
 } from './engineering'
 import type { NormalizedWorkbook } from './workbooks'
+import { DataTable, SectionHeader, SelectField } from './ui'
 
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 
@@ -88,224 +108,242 @@ export default function EngineeringView({ data }: EngineeringViewProps) {
     setSelectedKey(sourceKey(source))
   }
 
+  const numericColumns = [
+    'Aggregate, t/s',
+    'Per box, t/s/hardware',
+    'Cached, t/s',
+    'Uncached, t/s',
+    'TTFT, ms',
+    'Gen speed, t/s/user',
+    'Review flags',
+  ]
+
   return (
-    <section className="engineering-section" aria-labelledby="engineering-title">
-      <div className="section-index">04 / ENGINEERING</div>
-      <div className="engineering-heading">
-        <div>
-          <h2 id="engineering-title">Inspect the projection</h2>
-          <p>
-            Check configuration behavior and review flags before relying on a projected result.
-            These values are estimates, not production measurements.
-          </p>
-        </div>
-        <span className="profile-badge">
-          {data.anomalies.length} review {data.anomalies.length === 1 ? 'flag' : 'flags'} across all
-          sweeps
-        </span>
-      </div>
+    <VStack as="section" gap={6} aria-labelledby="engineering-title">
+      <SectionHeader
+        id="engineering-title"
+        title="Inspect the projection"
+        description="Check configuration behavior and review flags before relying on a projected result. These values are estimates, not production measurements."
+        meta={`${data.anomalies.length} review ${data.anomalies.length === 1 ? 'flag' : 'flags'} across all sweeps`}
+      />
 
-      <div className="panel engineering-panel">
-        <label className="engineering-control">
-          Engineering sweep
-          <select
-            value={workbookIndex}
-            onChange={(event) => {
-              setWorkbookIndex(Number(event.target.value))
-              setSelectedKey('')
-            }}
-          >
-            {workbookOptions.map((source) => (
-              <option key={source.workbook_index} value={source.workbook_index}>
-                {source.model_name} · Profile {source.profile_id} · sweep{' '}
-                {source.workbook_index + 1}
-              </option>
-            ))}
-          </select>
-        </label>
+      <VStack maxWidth="32rem">
+        <SelectField
+          label="Engineering sweep"
+          value={workbookIndex}
+          onChange={(event) => {
+            setWorkbookIndex(Number(event.target.value))
+            setSelectedKey('')
+          }}
+        >
+          {workbookOptions.map((source) => (
+            <option key={source.workbook_index} value={source.workbook_index}>
+              {source.model_name} · Profile {source.profile_id} · sweep {source.workbook_index + 1}
+            </option>
+          ))}
+        </SelectField>
+      </VStack>
 
-        <h3>Configuration evidence</h3>
-        <p className="panel-description">
+      <VStack gap={2}>
+        <Heading level={3}>Configuration evidence</Heading>
+        <Text color="secondary" as="p">
           Select a row to inspect all sourced metrics. Cached and uncached throughput are reported
           components; their ratio does not establish a cache speedup.
-        </p>
-        <TableScroll label="Engineering configurations">
-          <table aria-label="Engineering configurations">
-            <thead>
-              <tr>
-                <th scope="col">Configuration</th>
-                <th scope="col">Batch</th>
-                <th scope="col">Cache</th>
-                <th scope="col">
-                  Aggregate <span>t/s</span>
-                </th>
-                <th scope="col">
-                  Per box <span>t/s/hardware</span>
-                </th>
-                <th scope="col">
-                  Cached <span>t/s</span>
-                </th>
-                <th scope="col">
-                  Uncached <span>t/s</span>
-                </th>
-                <th scope="col">
-                  TTFT <span>ms</span>
-                </th>
-                <th scope="col">
-                  Gen speed <span>t/s/user</span>
-                </th>
-                <th scope="col">Review flags</th>
-              </tr>
-            </thead>
-            <tbody>
-              {configurations.map((configuration) => {
-                const { record, source } = configuration
-                return (
-                  <tr
-                    key={sourceKey(source)}
-                    className={
-                      selected && sourceKey(source) === sourceKey(selected.source)
-                        ? 'engineering-row-selected'
-                        : ''
-                    }
-                  >
-                    <th scope="row">
-                      <button
-                        type="button"
-                        className="engineering-row-button"
-                        onClick={() => inspectSource(source)}
-                      >
-                        Row {source.record_index + 1}
-                      </button>
-                    </th>
-                    <td>{record.batch_size}</td>
-                    <td>{number.format(record.cache_percentage * 100)}%</td>
-                    <td>{number.format(record.throughput)}</td>
-                    <td>{number.format(record.throughput_per_box)}</td>
-                    <td>{number.format(record.cached_throughput)}</td>
-                    <td>{number.format(record.uncached_throughput)}</td>
-                    <td>{number.format(record.ttft_ms)}</td>
-                    <td>{number.format(record.gen_speed)}</td>
-                    <td>{flagsFor(configuration, data.anomalies).length}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </TableScroll>
+        </Text>
+      </VStack>
+      <DataTable label="Engineering configurations" density="compact">
+        <TableHeader>
+          <TableRow isHeaderRow>
+            <TableHeaderCell scope="col">Configuration</TableHeaderCell>
+            <TableHeaderCell scope="col" className="is-numeric">
+              Batch
+            </TableHeaderCell>
+            <TableHeaderCell scope="col" className="is-numeric">
+              Cache
+            </TableHeaderCell>
+            {numericColumns.map((column) => (
+              <TableHeaderCell scope="col" className="is-numeric" key={column}>
+                {column}
+              </TableHeaderCell>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {configurations.map((configuration) => {
+            const { record, source } = configuration
+            const isSelected = selected && sourceKey(source) === sourceKey(selected.source)
+            return (
+              <TableRow key={sourceKey(source)} className={isSelected ? 'is-selected' : undefined}>
+                <TableHeaderCell scope="row">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    label={`Row ${source.record_index + 1}`}
+                    onClick={() => inspectSource(source)}
+                    aria-pressed={isSelected ? 'true' : 'false'}
+                  />
+                </TableHeaderCell>
+                <TableCell className="is-numeric">{record.batch_size}</TableCell>
+                <TableCell className="is-numeric">
+                  {number.format(record.cache_percentage * 100)}%
+                </TableCell>
+                <TableCell className="is-numeric">{number.format(record.throughput)}</TableCell>
+                <TableCell className="is-numeric">
+                  {number.format(record.throughput_per_box)}
+                </TableCell>
+                <TableCell className="is-numeric">
+                  {number.format(record.cached_throughput)}
+                </TableCell>
+                <TableCell className="is-numeric">
+                  {number.format(record.uncached_throughput)}
+                </TableCell>
+                <TableCell className="is-numeric">{number.format(record.ttft_ms)}</TableCell>
+                <TableCell className="is-numeric">{number.format(record.gen_speed)}</TableCell>
+                <TableCell className="is-numeric">
+                  {flagsFor(configuration, data.anomalies).length}
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </DataTable>
 
-        {selected && (
-          <div id="engineering-detail" className="engineering-detail" aria-live="polite">
-            <div className="engineering-detail-heading">
-              <div>
-                <div className="eyebrow">Source evidence</div>
-                <h3>{sourceLabel(selected.source)}</h3>
-                <p>
+      {selected && (
+        <Card padding={5}>
+          <VStack id="engineering-detail" gap={4} aria-live="polite">
+            <HStack gap={4} justify="between" align="start" wrap="wrap">
+              <VStack gap={1}>
+                <Text type="supporting" color="secondary">
+                  Source evidence
+                </Text>
+                <Heading level={3}>{sourceLabel(selected.source)}</Heading>
+                <Text color="secondary">
                   {number.format(selected.record.input_length)} input ·{' '}
                   {number.format(selected.record.output_length)} output tokens · batch{' '}
                   {selected.record.batch_size} ·{' '}
                   {number.format(selected.record.cache_percentage * 100)}% cached
-                </p>
-              </div>
-              <span className="panel-count">{flagsFor(selected, data.anomalies).length} flags</span>
-            </div>
-            <dl className="engineering-metrics">
+                </Text>
+              </VStack>
+              <Text type="supporting" color="secondary" className="meta">
+                {flagsFor(selected, data.anomalies).length} flags
+              </Text>
+            </HStack>
+            <Divider />
+            <MetadataList columns="multi" label={{ position: 'top' }}>
               {selected.metrics.map((metric) => (
-                <div key={metric.name}>
-                  <dt>{metricLabel(metric.name)}</dt>
-                  <dd>
-                    {formatMetric(metric)}
-                    <p>{metric.explanation}</p>
-                  </dd>
-                </div>
+                <MetadataListItem key={metric.name} label={metricLabel(metric.name)}>
+                  <VStack gap={0.5}>
+                    <Text className="figure">{formatMetric(metric)}</Text>
+                    <Text type="supporting" color="secondary" as="p">
+                      {metric.explanation}
+                    </Text>
+                  </VStack>
+                </MetadataListItem>
               ))}
-            </dl>
-          </div>
-        )}
-      </div>
+            </MetadataList>
+          </VStack>
+        </Card>
+      )}
 
-      <div className="engineering-lower">
-        <div className="panel engineering-trends">
-          <h3>Controlled trends</h3>
-          <p className="panel-description">
-            The API compares rows only when the other workload dimensions match.
-          </p>
-          <label className="engineering-control">
-            Change to inspect
-            <select
-              value={trendDimension}
-              onChange={(event) =>
-                setTrendDimension(event.target.value as 'batch_size' | 'cache_percentage')
-              }
-            >
-              <option value="batch_size">Batch size</option>
-              <option value="cache_percentage">Cache setting</option>
-            </select>
-          </label>
+      <Grid columns={{ minWidth: 320, max: 2 }} gap={8}>
+        <VStack gap={3}>
+          <VStack gap={1}>
+            <Heading level={3}>Controlled trends</Heading>
+            <Text color="secondary" as="p">
+              The API compares rows only when the other workload dimensions match.
+            </Text>
+          </VStack>
+          <SelectField
+            label="Change to inspect"
+            value={trendDimension}
+            onChange={(event) =>
+              setTrendDimension(event.target.value as 'batch_size' | 'cache_percentage')
+            }
+          >
+            <option value="batch_size">Batch size</option>
+            <option value="cache_percentage">Cache setting</option>
+          </SelectField>
           {trends.length ? (
-            <div className="engineering-trend-list" aria-label="Engineering trends">
+            <VStack as="ul" className="plain-list" aria-label="Engineering trends">
               {trends.map((trend, index) => (
-                <div
+                <VStack
+                  as="li"
+                  gap={1}
+                  paddingBlock={3}
                   key={`${sourceKey(trend.baseline)}-${sourceKey(trend.candidate)}-${trend.metric_name}-${index}`}
                 >
-                  <strong>{metricLabel(trend.metric_name)}</strong>
-                  <p>{trend.explanation}</p>
-                  <span>
-                    Rows {trend.baseline.record_index + 1} → {trend.candidate.record_index + 1}
-                  </span>
-                </div>
+                  {index > 0 && <Divider />}
+                  <HStack gap={2} justify="between" wrap="wrap">
+                    <Text weight="medium">{metricLabel(trend.metric_name)}</Text>
+                    <Text type="supporting" color="secondary" className="meta">
+                      Rows {trend.baseline.record_index + 1} → {trend.candidate.record_index + 1}
+                    </Text>
+                  </HStack>
+                  <Text color="secondary" as="p">
+                    {trend.explanation}
+                  </Text>
+                </VStack>
               ))}
-            </div>
+            </VStack>
           ) : (
-            <p className="engineering-empty">
+            <Text color="secondary" as="p">
               No controlled {trendDimension === 'batch_size' ? 'batch-size' : 'cache-setting'} pair
               exists in this sweep.
-            </p>
+            </Text>
           )}
-        </div>
+        </VStack>
 
-        <div className="panel engineering-flags">
-          <h3>Review signals</h3>
-          <p className="panel-description">
-            A flag asks for investigation; it does not discard the projection.
-          </p>
+        <VStack gap={3}>
+          <VStack gap={1}>
+            <Heading level={3}>Review signals</Heading>
+            <Text color="secondary" as="p">
+              A flag asks for investigation; it does not discard the projection.
+            </Text>
+          </VStack>
           {anomalies.length ? (
-            <ul>
+            <VStack as="ul" className="plain-list">
               {anomalies.map((flag, index) => (
-                <li key={`${flag.code}-${index}`}>
-                  <strong>{flag.rule}</strong>
-                  <p>{flag.explanation}</p>
-                  <div className="engineering-sources">
+                <VStack as="li" gap={1} paddingBlock={3} key={`${flag.code}-${index}`}>
+                  {index > 0 && <Divider />}
+                  <Text weight="medium">{flag.rule}</Text>
+                  <Text color="secondary" as="p">
+                    {flag.explanation}
+                  </Text>
+                  <VStack gap={1}>
                     {flag.sources.map((source) => (
-                      <a
+                      <Link
                         key={sourceKey(source)}
                         href="#engineering-detail"
                         onClick={() => inspectSource(source)}
                       >
                         Inspect {sourceLabel(source)}
-                      </a>
+                      </Link>
                     ))}
-                  </div>
-                </li>
+                  </VStack>
+                </VStack>
               ))}
-            </ul>
+            </VStack>
           ) : (
-            <p className="engineering-empty">
+            <Text color="secondary" as="p">
               No review flags for this sweep under the current rules.
-            </p>
+            </Text>
           )}
-        </div>
-      </div>
+        </VStack>
+      </Grid>
 
-      <details className="engineering-limitations">
-        <summary>Analysis limits and assumptions</summary>
-        <ul>
+      <Collapsible
+        defaultIsOpen={false}
+        trigger={<Text weight="medium">Analysis limits and assumptions</Text>}
+      >
+        <VStack as="ul" gap={2}>
           {data.limitations.map((limitation, index) => (
-            <li key={index}>{limitation}</li>
+            <VStack as="li" key={index}>
+              <Text color="secondary">{limitation}</Text>
+            </VStack>
           ))}
-        </ul>
-      </details>
-    </section>
+        </VStack>
+      </Collapsible>
+    </VStack>
   )
 }
 
@@ -327,19 +365,22 @@ export function EngineeringAnalysis({ workbooks }: { workbooks: NormalizedWorkbo
 
   if (error) {
     return (
-      <section className="engineering-section" aria-label="Engineering analysis">
-        <div className="error-banner" role="alert">
-          <strong>Engineering analysis unavailable</strong>
-          <p>{error}</p>
-        </div>
-      </section>
+      <VStack as="section" aria-label="Engineering analysis">
+        <Banner
+          status="error"
+          role="alert"
+          title="Engineering analysis unavailable"
+          description={error}
+        />
+      </VStack>
     )
   }
   if (!data) {
     return (
-      <section className="engineering-section" aria-label="Engineering analysis" role="status">
-        Loading engineering diagnostics…
-      </section>
+      <HStack as="section" gap={3} align="center" role="status" aria-label="Engineering analysis">
+        <Spinner aria-hidden />
+        <Text color="secondary">Loading engineering diagnostics</Text>
+      </HStack>
     )
   }
   return <EngineeringView data={data} />

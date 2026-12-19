@@ -1,9 +1,38 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { Badge } from '@astryxdesign/core/Badge'
+import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
+import { Collapsible } from '@astryxdesign/core/Collapsible'
+import { Divider } from '@astryxdesign/core/Divider'
+import { Grid } from '@astryxdesign/core/Grid'
+import { Heading } from '@astryxdesign/core/Heading'
+import { HStack } from '@astryxdesign/core/HStack'
+import { Icon } from '@astryxdesign/core/Icon'
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
+import {
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+} from '@astryxdesign/core/Table'
+import { Text } from '@astryxdesign/core/Text'
+import { TextInput } from '@astryxdesign/core/TextInput'
+import { VisuallyHidden } from '@astryxdesign/core/VisuallyHidden'
+import { VStack } from '@astryxdesign/core/VStack'
 import { usePendingFocus } from './usePendingFocus'
-import TableScroll from './TableScroll'
 import { evaluateDecision } from './decisions'
-import type { ConstraintEvidence, WorkloadDecision, WorkloadTargets } from './decisions'
+import type {
+  ConstraintEvidence,
+  DecisionStatus,
+  MetricName,
+  WorkloadDecision,
+  WorkloadTargets,
+} from './decisions'
 import type { NormalizedWorkbook } from './workbooks'
+import { DataTable, SectionHeader, SelectField } from './ui'
 
 const quantity = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const currency = new Intl.NumberFormat('en-US', {
@@ -12,7 +41,7 @@ const currency = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 4,
 })
 
-const metricNames = {
+const metricNames: Record<MetricName, string> = {
   throughput: 'Total capacity',
   generation_speed: 'Response speed per person',
   ttft: 'Time until the response starts',
@@ -20,26 +49,44 @@ const metricNames = {
   cost: 'Hardware cost at full projected use',
 }
 
-const statusPresentation = {
+// Minimums pass when the projection is at or above the limit, maximums when at or below.
+const isMinimum: Record<MetricName, boolean> = {
+  throughput: true,
+  generation_speed: true,
+  context: true,
+  ttft: false,
+  cost: false,
+}
+
+const statusPresentation: Record<
+  DecisionStatus,
+  { title: string; detail: string; badge: string; variant: 'success' | 'error' | 'warning' }
+> = {
   go: {
     title: 'Go for this projected workload',
     detail: 'At least one workbook configuration meets every requested check.',
     badge: 'GO',
-    announcement: 'Go decision ready',
+    variant: 'success',
   },
   no_go: {
     title: 'No go for this projected workload',
     detail: 'Every matching configuration misses at least one requested limit.',
     badge: 'NO GO',
-    announcement: 'No go decision ready',
+    variant: 'error',
   },
   insufficient_data: {
     title: 'More information needed',
     detail: 'The available projection cannot confirm a pass for every requested check.',
     badge: 'NEEDS DATA',
-    announcement: 'More information needed for this decision',
+    variant: 'warning',
   },
 }
+
+const outcomePresentation = {
+  met: { label: 'Meets target', icon: 'success', color: 'success' },
+  unmet: { label: 'Misses target', icon: 'error', color: 'error' },
+  unknown: { label: 'Unknown', icon: 'warning', color: 'warning' },
+} as const
 
 function evidenceExplanation(item: ConstraintEvidence) {
   if (item.outcome === 'unknown') {
@@ -98,115 +145,256 @@ function formatValue(evidence: ConstraintEvidence, value: number | null) {
   return `${quantity.format(value)} tokens/sec total`
 }
 
+function comparison(item: ConstraintEvidence) {
+  if (item.outcome === 'unknown') return { sign: '?', meaning: 'cannot be compared with' }
+  const minimum = isMinimum[item.metric]
+  if (item.outcome === 'met')
+    return minimum
+      ? { sign: '≥', meaning: 'is at or above' }
+      : { sign: '≤', meaning: 'is at or below' }
+  return minimum ? { sign: '<', meaning: 'is below' } : { sign: '>', meaning: 'is above' }
+}
+
+/** The signature readout: projected value, comparison sign, limit. */
+function Readout({ item }: { item: ConstraintEvidence }) {
+  const { sign, meaning } = comparison(item)
+  return (
+    <Text as="p" className="readout">
+      <span>{formatValue(item, item.actual)}</span>{' '}
+      <span className={`readout-sign readout-${item.outcome}`} aria-hidden="true">
+        {sign}
+      </span>
+      <VisuallyHidden>{meaning}</VisuallyHidden>{' '}
+      <span>
+        {item.metric === 'context' ? 'Required window' : 'Your limit'}:{' '}
+        {formatValue(item, item.target)}
+      </span>
+    </Text>
+  )
+}
+
 function EvidenceList({ evidence }: { evidence: ConstraintEvidence[] }) {
   return (
-    <ul className="evidence-list">
-      {evidence.map((item) => (
-        <li key={item.metric} className={`evidence-item evidence-${item.outcome}`}>
-          <div className="evidence-topline">
-            <strong>{metricNames[item.metric]}</strong>
-            <span>
-              {item.outcome === 'met'
-                ? 'Meets target'
-                : item.outcome === 'unmet'
-                  ? 'Misses target'
-                  : 'Unknown'}
-            </span>
-          </div>
-          <p>
-            {formatValue(item, item.actual)} <span aria-hidden="true">·</span>{' '}
-            {item.metric === 'context' ? 'Required window' : 'Your limit'}:{' '}
-            {formatValue(item, item.target)}
-          </p>
-          <p className="evidence-explanation">{evidenceExplanation(item)}</p>
-        </li>
-      ))}
-    </ul>
+    <VStack as="ul" className="plain-list">
+      {evidence.map((item, index) => {
+        const outcome = outcomePresentation[item.outcome]
+        return (
+          <VStack as="li" key={item.metric} gap={1} paddingBlock={3}>
+            {index > 0 && <Divider />}
+            <HStack gap={2} align="center" justify="between" wrap="wrap">
+              <Text weight="medium">{metricNames[item.metric]}</Text>
+              <HStack gap={1.5} align="center">
+                <Icon icon={outcome.icon} color={outcome.color} size="sm" />
+                <Text type="supporting" color="secondary">
+                  {outcome.label}
+                </Text>
+              </HStack>
+            </HStack>
+            <Readout item={item} />
+            <Text type="supporting" color="secondary" as="p">
+              {evidenceExplanation(item)}
+            </Text>
+          </VStack>
+        )
+      })}
+    </VStack>
   )
 }
 
 function DecisionResult({ result }: { result: WorkloadDecision }) {
   const copy = statusPresentation[result.status]
+  const record = result.selected_record
 
   return (
-    <section className="decision-result" aria-labelledby="decision-title">
-      <div className={`verdict verdict-${result.status}`}>
-        <div>
-          <div className="eyebrow">
-            Customer decision · {result.model_name} / Profile {result.profile_id}
-          </div>
-          <h3 id="decision-title">{copy.title}</h3>
-          <p>{copy.detail}</p>
-          <p className="verdict-reason">{selectionCopy(result)}</p>
-        </div>
-        <span className="verdict-status">{copy.badge}</span>
-      </div>
+    <Card padding={6}>
+      <VStack as="section" gap={6} aria-labelledby="decision-title">
+        <HStack gap={6} align="start" wrap="wrap">
+          <Text className={`verdict-mark verdict-${result.status}`}>{copy.badge}</Text>
+          <VStack gap={2} maxWidth="40rem">
+            <Text type="supporting" color="secondary">
+              Customer decision · {result.model_name}, profile {result.profile_id}
+            </Text>
+            <Heading level={3} id="decision-title">
+              {copy.title}
+            </Heading>
+            <Text as="p">{copy.detail}</Text>
+            <Text as="p" color="secondary">
+              {selectionCopy(result)}
+            </Text>
+          </VStack>
+        </HStack>
 
-      {result.selected_record && (
-        <div className="chosen-configuration">
-          <span className="eyebrow">Configuration shown</span>
-          <strong>Batch size {result.selected_record.batch_size}</strong>
-          <span>
-            {quantity.format(result.selected_record.input_length)} input tokens ·{' '}
-            {quantity.format(result.selected_record.output_length)} output tokens ·{' '}
-            {quantity.format(result.selected_record.cache_percentage * 100)}% cached
-          </span>
-        </div>
-      )}
+        {record && (
+          <MetadataList orientation="horizontal" label={{ position: 'top' }}>
+            <MetadataListItem label="Configuration shown">
+              Batch size {record.batch_size}
+            </MetadataListItem>
+            <MetadataListItem label="Workload">
+              {quantity.format(record.input_length)} input tokens ·{' '}
+              {quantity.format(record.output_length)} output tokens ·{' '}
+              {quantity.format(record.cache_percentage * 100)}% cached
+            </MetadataListItem>
+          </MetadataList>
+        )}
 
-      <div className="decision-columns">
-        <div className="panel">
-          <div className="eyebrow">Why this result</div>
-          <h3>Checks against your limits</h3>
-          {result.evidence.length ? (
-            <EvidenceList evidence={result.evidence} />
-          ) : (
-            <p className="decision-empty">
-              Add at least one performance or cost limit to assess this workbook.
-            </p>
-          )}
-        </div>
-        <aside className="panel decision-assumptions" aria-label="Assumptions and limitations">
-          <div className="eyebrow">Read before deciding</div>
-          <h3>Assumptions and limits</h3>
-          <ul>
-            {result.assumptions.map((assumption) => (
-              <li key={assumption}>{assumptionCopy(assumption)}</li>
-            ))}
-          </ul>
-          <p>
-            Throughput is total capacity; response speed is what one person may see. The cost
-            estimate uses hardware cost at sustained projected capacity. It is not a customer price.
-          </p>
-        </aside>
-      </div>
+        <Divider />
 
-      {result.evaluated_configurations.length > 0 && (
-        <details className="configuration-details">
-          <summary>
-            Review all {result.evaluated_configurations.length} matching configurations
-          </summary>
-          <div className="configuration-list">
-            {result.evaluated_configurations.map((configuration, index) => (
-              <article className="configuration-card" key={index}>
-                <h4>Batch size {configuration.record.batch_size}</h4>
-                <p>
-                  {configuration.unmet_constraints.length} unmet ·{' '}
-                  {configuration.unknown_constraints.length} unknown
-                </p>
-                <EvidenceList evidence={configuration.evidence} />
-              </article>
-            ))}
-          </div>
-        </details>
-      )}
-    </section>
+        <Grid columns={{ minWidth: 300, max: 2 }} gap={8}>
+          <VStack gap={1}>
+            <Heading level={4}>Checks against your limits</Heading>
+            {result.evidence.length ? (
+              <EvidenceList evidence={result.evidence} />
+            ) : (
+              <Text color="secondary" as="p">
+                Add at least one performance or cost limit to assess this workbook.
+              </Text>
+            )}
+          </VStack>
+          <VStack as="aside" gap={3} aria-label="Assumptions and limitations">
+            <Heading level={4}>Assumptions and limits</Heading>
+            <VStack as="ul" gap={2}>
+              {result.assumptions.map((assumption) => (
+                <VStack as="li" key={assumption}>
+                  <Text color="secondary">{assumptionCopy(assumption)}</Text>
+                </VStack>
+              ))}
+            </VStack>
+            <Text as="p" color="secondary">
+              Throughput is total capacity; response speed is what one person may see. The cost
+              estimate uses hardware cost at sustained projected capacity. It is not a customer
+              price.
+            </Text>
+          </VStack>
+        </Grid>
+
+        {result.evaluated_configurations.length > 0 && (
+          <Collapsible
+            defaultIsOpen={false}
+            trigger={
+              <Text weight="medium">
+                Review all {result.evaluated_configurations.length} matching configurations
+              </Text>
+            }
+          >
+            <Grid columns={{ minWidth: 300, max: 3 }} gap={6}>
+              {result.evaluated_configurations.map((configuration, index) => (
+                <VStack as="article" gap={1} key={index}>
+                  <Heading level={4}>Batch size {configuration.record.batch_size}</Heading>
+                  <Text type="supporting" color="secondary">
+                    {configuration.unmet_constraints.length} unmet ·{' '}
+                    {configuration.unknown_constraints.length} unknown
+                  </Text>
+                  <EvidenceList evidence={configuration.evidence} />
+                </VStack>
+              ))}
+            </Grid>
+          </Collapsible>
+        )}
+      </VStack>
+    </Card>
   )
 }
 
-function numeric(form: FormData, name: string): number | undefined {
-  const value = String(form.get(name) ?? '').trim()
+function FormGroup({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description: string
+  children: ReactNode
+}) {
+  return (
+    <VStack gap={6} className="form-group">
+      <VStack gap={1}>
+        <Heading level={3}>{title}</Heading>
+        <Text color="secondary" as="p">
+          {description}
+        </Text>
+      </VStack>
+      <Grid columns={{ minWidth: 220, max: 2 }} gap={4} align="end">
+        {children}
+      </Grid>
+    </VStack>
+  )
+}
+
+type FieldName =
+  'throughput' | 'generation' | 'ttft' | 'context' | 'cost' | 'supportedContext' | 'boxPrice'
+
+const limitFields: {
+  name: FieldName
+  label: string
+  description: string
+  placeholder: string
+  minimum: number
+}[] = [
+  {
+    name: 'throughput',
+    label: 'Minimum total capacity',
+    description: 'Tokens per second',
+    placeholder: '400000',
+    minimum: 0.001,
+  },
+  {
+    name: 'generation',
+    label: 'Minimum response speed',
+    description: 'Tokens per second per person',
+    placeholder: '1200',
+    minimum: 0.001,
+  },
+  {
+    name: 'ttft',
+    label: 'Maximum time until response starts',
+    description: 'Milliseconds',
+    placeholder: '10',
+    minimum: 0.001,
+  },
+  {
+    name: 'context',
+    label: 'Minimum context window',
+    description: 'Tokens',
+    placeholder: '32000',
+    minimum: 1,
+  },
+  {
+    name: 'cost',
+    label: 'Maximum hardware cost',
+    description: 'USD per million projected tokens',
+    placeholder: '2.50',
+    minimum: 0.001,
+  },
+]
+
+const factFields: typeof limitFields = [
+  {
+    name: 'supportedContext',
+    label: 'Supported context window',
+    description: 'Tokens',
+    placeholder: 'If known',
+    minimum: 1,
+  },
+  {
+    name: 'boxPrice',
+    label: 'Hardware price',
+    description: 'USD per box-hour',
+    placeholder: 'If known',
+    minimum: 0,
+  },
+]
+
+type Values = Partial<Record<FieldName, string>>
+
+function parse(values: Values, name: FieldName): number | undefined {
+  const value = (values[name] ?? '').trim()
   return value === '' ? undefined : Number(value)
+}
+
+function invalidField(values: Values) {
+  return [...limitFields, ...factFields].find((field) => {
+    const value = parse(values, field.name)
+    return value !== undefined && (!Number.isFinite(value) || value < field.minimum)
+  })
 }
 
 export default function DecisionView({
@@ -220,6 +408,8 @@ export default function DecisionView({
   const [loading, setLoading] = useState(false)
   const rememberFocus = usePendingFocus(loading)
   const [error, setError] = useState<string | null>(null)
+  const [scenarioIndex, setScenarioIndex] = useState('')
+  const [values, setValues] = useState<Values>({})
   const peers = allWorkbooks.filter((candidate) => candidate.profile_id === workbook.profile_id)
   const selectedResult = results?.find((result) => result.model_name === workbook.model_name)
   const scenarios = [
@@ -231,21 +421,31 @@ export default function DecisionView({
     ).values(),
   ]
 
-  async function submit(form: HTMLFormElement) {
-    const data = new FormData(form)
-    const scenarioIndex = String(data.get('scenario') ?? '')
+  function invalidate() {
+    setResults(null)
+    setError(null)
+  }
+
+  async function submit() {
     const scenario = scenarioIndex === '' ? undefined : scenarios[Number(scenarioIndex)]
+    const invalid = invalidField(values)
+    if (invalid) {
+      setError(
+        `${invalid.label} must be a number${invalid.minimum > 0 ? ' above zero' : ' of zero or more'}.`,
+      )
+      return
+    }
     const targets: WorkloadTargets = {
       ...(scenario && {
         input_tokens: scenario.input_length,
         output_tokens: scenario.output_length,
         cache_fraction: scenario.cache_percentage,
       }),
-      min_throughput_tps: numeric(data, 'throughput'),
-      min_generation_speed_tps_per_user: numeric(data, 'generation'),
-      max_ttft_ms: numeric(data, 'ttft'),
-      min_context_window_tokens: numeric(data, 'context'),
-      max_cost_usd_per_million_tokens: numeric(data, 'cost'),
+      min_throughput_tps: parse(values, 'throughput'),
+      min_generation_speed_tps_per_user: parse(values, 'generation'),
+      max_ttft_ms: parse(values, 'ttft'),
+      min_context_window_tokens: parse(values, 'context'),
+      max_cost_usd_per_million_tokens: parse(values, 'cost'),
     }
     if (
       !Object.entries(targets).some(
@@ -267,8 +467,8 @@ export default function DecisionView({
     setResults(null)
     try {
       const assumptions = {
-        context_window_tokens: numeric(data, 'supported-context'),
-        hardware_cost_usd_per_box_hour: numeric(data, 'box-price'),
+        context_window_tokens: parse(values, 'supportedContext'),
+        hardware_cost_usd_per_box_hour: parse(values, 'boxPrice'),
       }
       setResults(
         await Promise.all(
@@ -282,173 +482,170 @@ export default function DecisionView({
     }
   }
 
+  function numberField(field: (typeof limitFields)[number]) {
+    return (
+      <TextInput
+        key={field.name}
+        label={field.label}
+        description={field.description}
+        htmlName={field.name}
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder={field.placeholder}
+        value={values[field.name] ?? ''}
+        onChange={(value) => {
+          setValues((current) => ({ ...current, [field.name]: value }))
+          invalidate()
+        }}
+        width="100%"
+      />
+    )
+  }
+
   return (
-    <section className="decision-section" aria-labelledby="workload-title">
-      <div className="section-index">03 / DECISION</div>
-      <div className="decision-heading">
-        <div>
-          <h2 id="workload-title">Will it work for your customers?</h2>
-          <p>
-            Set the limits that matter. We’ll check each model in this profile against the same
-            workload and assumptions.
-          </p>
-        </div>
-        <span className="decision-hint">Blank fields stay unknown or unchecked</span>
-      </div>
-      <form
-        className="decision-form panel"
-        onChange={() => {
-          setResults(null)
-          setError(null)
-        }}
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submit(event.currentTarget)
-        }}
-      >
-        <fieldset className="decision-fields" disabled={loading}>
-          <legend className="sr-only">Customer workload, limits, and assumptions</legend>
-          <div className="form-group">
-            <h3>1. Choose the workload</h3>
-            <p>
-              {peers.length > 1
-                ? 'Pick one projected scenario so every model is checked against the same workload.'
-                : 'Pick a workbook scenario, or look for a fit among any projected configuration.'}
-            </p>
-            <label htmlFor="scenario">Projected workload</label>
-            <select id="scenario" name="scenario" defaultValue="">
-              <option value="">
-                {peers.length > 1 ? 'Choose a workload' : 'Any projected workload'}
-              </option>
-              {scenarios.map((scenario, index) => (
-                <option
-                  value={index}
-                  key={`${scenario.input_length}-${scenario.output_length}-${scenario.cache_percentage}`}
+    <VStack as="section" gap={6} aria-labelledby="workload-title">
+      <SectionHeader
+        id="workload-title"
+        title="Will it work for your customers?"
+        description="Set the limits that matter. Each model in this profile is checked against the same workload and assumptions."
+        meta="Blank fields stay unchecked"
+      />
+      <Card padding={6}>
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submit()
+          }}
+        >
+          <VStack gap={6}>
+            <fieldset className="plain-fieldset" disabled={loading}>
+              <VisuallyHidden as="legend">
+                Customer workload, limits, and assumptions
+              </VisuallyHidden>
+              <VStack gap={6}>
+                <FormGroup
+                  title="Workload"
+                  description={
+                    peers.length > 1
+                      ? 'Pick one projected scenario so every model is checked against the same workload.'
+                      : 'Pick a workbook scenario, or look for a fit among any projected configuration.'
+                  }
                 >
-                  {quantity.format(scenario.input_length)} input ·{' '}
-                  {quantity.format(scenario.output_length)} output ·{' '}
-                  {quantity.format(scenario.cache_percentage * 100)}% cached
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-group">
-            <h3>2. Set your limits</h3>
-            <p>Enter only the requirements you need to check.</p>
-            <div className="form-grid">
-              <label>
-                Minimum total capacity <span>tokens per second</span>
-                <input
-                  name="throughput"
-                  type="number"
-                  min="0.001"
-                  step="any"
-                  placeholder="e.g. 400000"
-                />
-              </label>
-              <label>
-                Minimum response speed <span>tokens per second per person</span>
-                <input
-                  name="generation"
-                  type="number"
-                  min="0.001"
-                  step="any"
-                  placeholder="e.g. 1200"
-                />
-              </label>
-              <label>
-                Maximum time until response starts <span>milliseconds</span>
-                <input name="ttft" type="number" min="0.001" step="any" placeholder="e.g. 10" />
-              </label>
-              <label>
-                Minimum context window <span>tokens</span>
-                <input name="context" type="number" min="1" step="1" placeholder="e.g. 32000" />
-              </label>
-              <label>
-                Maximum hardware cost <span>USD per million projected tokens</span>
-                <input name="cost" type="number" min="0.001" step="any" placeholder="e.g. 2.50" />
-              </label>
-            </div>
-          </div>
-          <div className="form-group">
-            <h3>3. Add known facts</h3>
-            <p>These are supplied assumptions, not facts established by the workbook.</p>
-            <div className="form-grid">
-              <label>
-                Supported context window <span>tokens</span>
-                <input
-                  name="supported-context"
-                  type="number"
-                  min="1"
-                  step="1"
-                  placeholder="If known"
-                />
-              </label>
-              <label>
-                Hardware price <span>USD per box-hour</span>
-                <input name="box-price" type="number" min="0" step="any" placeholder="If known" />
-              </label>
-            </div>
-          </div>
-        </fieldset>
-        <div className="decision-actions">
-          <button type="submit" disabled={loading}>
-            {loading ? 'Checking workload…' : 'Check customer fit'}
-          </button>
-          <span>Results use workbook projections, not production measurements.</span>
-        </div>
-      </form>
-      {error && (
-        <div role="alert" className="error-banner">
-          <strong>{error}</strong>
-        </div>
-      )}
-      {loading && (
-        <p role="status" className="decision-loading">
-          Checking your limits against the decision API…
-        </p>
-      )}
-      <div role="status" aria-live="polite" className="sr-only">
-        {results ? `${results.length} customer decisions ready` : ''}
-      </div>
+                  <SelectField
+                    id="scenario"
+                    name="scenario"
+                    label="Projected workload"
+                    value={scenarioIndex}
+                    onChange={(event) => {
+                      setScenarioIndex(event.target.value)
+                      invalidate()
+                    }}
+                  >
+                    <option value="">
+                      {peers.length > 1 ? 'Choose a workload' : 'Any projected workload'}
+                    </option>
+                    {scenarios.map((scenario, index) => (
+                      <option
+                        value={index}
+                        key={`${scenario.input_length}-${scenario.output_length}-${scenario.cache_percentage}`}
+                      >
+                        {quantity.format(scenario.input_length)} input ·{' '}
+                        {quantity.format(scenario.output_length)} output ·{' '}
+                        {quantity.format(scenario.cache_percentage * 100)}% cached
+                      </option>
+                    ))}
+                  </SelectField>
+                </FormGroup>
+                <Divider />
+                <FormGroup
+                  title="Limits"
+                  description="Enter only the requirements you need to check."
+                >
+                  {limitFields.map(numberField)}
+                </FormGroup>
+                <Divider />
+                <FormGroup
+                  title="Known facts"
+                  description="Supplied assumptions, not facts established by the workbook."
+                >
+                  {factFields.map(numberField)}
+                </FormGroup>
+              </VStack>
+            </fieldset>
+            <Divider />
+            <HStack gap={4} align="center" wrap="wrap">
+              <Button
+                type="submit"
+                variant="primary"
+                label="Check customer fit"
+                isLoading={loading}
+              />
+              <Text type="supporting" color="secondary">
+                Results use workbook projections, not production measurements.
+              </Text>
+            </HStack>
+          </VStack>
+        </form>
+      </Card>
+
+      {error && <Banner status="error" role="alert" title={error} />}
+      <VisuallyHidden role="status" aria-live="polite">
+        {loading
+          ? 'Checking your limits against the decision API'
+          : results
+            ? `${results.length} customer decisions ready`
+            : ''}
+      </VisuallyHidden>
+
       {results && results.length > 1 && (
-        <div className="panel decision-comparison">
-          <h3>Customer fit across models</h3>
-          <p className="panel-description">
-            The same scenario, limits, and supplied assumptions were checked for every model in
-            profile {workbook.profile_id}. A missing projected row remains “needs data.”
-          </p>
-          <TableScroll label="Customer decision comparison">
-            <table aria-label="Customer decision comparison">
-              <thead>
-                <tr>
-                  <th scope="col">Model</th>
-                  <th scope="col">Decision</th>
-                  <th scope="col">Configuration</th>
-                  <th scope="col">Unmet checks</th>
-                  <th scope="col">Unknown checks</th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((result) => (
-                  <tr key={`${result.model_name}-${result.profile_id}`}>
-                    <th scope="row">{result.model_name}</th>
-                    <td>{statusPresentation[result.status].badge}</td>
-                    <td>
-                      {result.selected_record
-                        ? `Batch ${result.selected_record.batch_size}`
-                        : 'No matching row'}
-                    </td>
-                    <td>{result.unmet_constraints.join(', ') || 'None'}</td>
-                    <td>{result.unknown_constraints.join(', ') || 'None'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        </div>
+        <VStack gap={3}>
+          <VStack gap={1}>
+            <Heading level={3}>Customer fit across models</Heading>
+            <Text color="secondary" as="p">
+              The same scenario, limits and supplied assumptions were checked for every model in
+              profile {workbook.profile_id}. A missing projected row stays “needs data.”
+            </Text>
+          </VStack>
+          <DataTable label="Customer decision comparison">
+            <TableHeader>
+              <TableRow isHeaderRow>
+                <TableHeaderCell scope="col">Model</TableHeaderCell>
+                <TableHeaderCell scope="col">Decision</TableHeaderCell>
+                <TableHeaderCell scope="col">Configuration</TableHeaderCell>
+                <TableHeaderCell scope="col">Unmet checks</TableHeaderCell>
+                <TableHeaderCell scope="col">Unknown checks</TableHeaderCell>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {results.map((result) => (
+                <TableRow key={`${result.model_name}-${result.profile_id}`}>
+                  <TableHeaderCell scope="row">{result.model_name}</TableHeaderCell>
+                  <TableCell>
+                    <Badge
+                      label={statusPresentation[result.status].badge}
+                      variant={statusPresentation[result.status].variant}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    {result.selected_record
+                      ? `Batch ${result.selected_record.batch_size}`
+                      : 'No matching row'}
+                  </TableCell>
+                  <TableCell>
+                    {result.unmet_constraints.map((name) => metricNames[name]).join(', ') || 'None'}
+                  </TableCell>
+                  <TableCell>
+                    {result.unknown_constraints.map((name) => metricNames[name]).join(', ') ||
+                      'None'}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </DataTable>
+        </VStack>
       )}
       {selectedResult && <DecisionResult result={selectedResult} />}
-    </section>
+    </VStack>
   )
 }

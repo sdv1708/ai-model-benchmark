@@ -1,0 +1,217 @@
+/*
+ * Astryx components and tokens own layout, type, and color.
+ * This file only covers what Astryx does not render:
+ * the native file input and <select>, the table scroll region,
+ * and the verdict mark. Every value is an Astryx token.
+ */
+
+body {
+  background: var(--color-background-body);
+}
+
+/* Native file input. It covers the whole drop area, so clicking opens the
+   picker and dropping files onto the area works without script. */
+.file-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4) var(--spacing-5);
+  border: var(--border-width) dashed var(--color-border-emphasized);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+.file-picker:hover,
+.file-picker:has(input:focus-visible) {
+  border-color: var(--color-accent);
+}
+.file-picker:has(input:focus-visible) {
+  outline: var(--focus-outline-width) solid var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+.file-picker:has(input:disabled) {
+  cursor: progress;
+  color: var(--color-text-secondary);
+}
+.file-picker input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+/* Native <select>, drawn to match Astryx inputs. */
+.native-select {
+  appearance: none;
+  inline-size: 100%;
+  min-block-size: var(--size-element-lg);
+  padding-block: var(--spacing-1);
+  padding-inline: var(--spacing-3) var(--spacing-8);
+  border: var(--border-width) solid var(--color-border-control);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-surface);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-icon-secondary) 50%),
+    linear-gradient(135deg, var(--color-icon-secondary) 50%, transparent 50%);
+  background-position:
+    calc(100% - var(--spacing-4)) 50%,
+    calc(100% - var(--spacing-3)) 50%;
+  background-size: var(--spacing-1) var(--spacing-1);
+  background-repeat: no-repeat;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-body-size);
+  text-overflow: ellipsis;
+}
+.native-select:hover {
+  border-color: var(--color-border-emphasized);
+}
+.native-select:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+.native-select:disabled {
+  color: var(--color-text-disabled);
+}
+
+/* Table scroll region: a named, focusable region that scrolls with the
+   arrow keys when a table is wider than the screen. */
+.table-scroll {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+.table-scroll:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+.table-scroll table {
+  /* Tables keep a readable width and scroll sideways on small screens. */
+  min-inline-size: max(100%, 40rem);
+}
+.table-scroll th,
+.table-scroll td {
+  white-space: nowrap;
+}
+.table-scroll .is-wrapping {
+  white-space: normal;
+  min-inline-size: 16ch;
+}
+.table-scroll .is-numeric {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.table-scroll tr.is-selected > * {
+  background: var(--color-accent-muted);
+}
+
+/* The verdict is the one place on the page that carries strong color. */
+.verdict-mark {
+  font-family: var(--font-family-code);
+  font-size: var(--text-display-3-size);
+  line-height: var(--text-display-3-leading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.verdict-go {
+  color: var(--color-text-success);
+}
+.verdict-no_go {
+  color: var(--color-text-error);
+}
+.verdict-insufficient_data {
+  color: var(--color-text-warning);
+}
+
+/* Row headers in the body keep the body's dividers, not the header's. */
+.table-scroll tbody th {
+  border-block-end-color: transparent;
+}
+
+/* The top bar spans the window; its content lines up with the main column. */
+.astryx-top-nav {
+  padding-inline: max(var(--spacing-8), calc((100% - 90rem) / 2 + var(--spacing-8)));
+  border-block-end: var(--border-width) solid var(--color-border);
+  background: var(--color-background-surface);
+}
+@media (max-width: 40rem) {
+  .astryx-top-nav {
+    padding-inline: var(--spacing-4);
+  }
+}
+
+/* Decision form groups: title on the left, fields on the right. */
+@media (min-width: 64rem) {
+  .form-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+
+/* Lists rendered with VStack as="ul" keep no bullets or indent. */
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The main column: app proportions, fluid up to 1440px. */
+.page {
+  inline-size: 100%;
+  max-inline-size: 90rem;
+  margin-inline: auto;
+  padding: var(--spacing-10) var(--spacing-8) var(--spacing-12);
+}
+@media (max-width: 40rem) {
+  .page {
+    padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
+  }
+}
+.page-footer {
+  padding-block-start: var(--spacing-6);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+/* Figures and meta read as instrument output: mono, tabular. */
+.meta,
+.figure,
+.readout {
+  font-family: var(--font-family-code);
+  font-variant-numeric: tabular-nums;
+}
+.figure {
+  font-size: var(--text-large-size);
+  line-height: var(--text-large-leading);
+}
+
+/* Signature: projected value, comparison sign, customer limit. */
+.readout {
+  overflow-wrap: anywhere;
+}
+.readout-sign {
+  display: inline-block;
+  min-inline-size: 2ch;
+  text-align: center;
+  font-weight: var(--font-weight-semibold);
+}
+.readout-met {
+  color: var(--color-text-success);
+}
+.readout-unmet {
+  color: var(--color-text-error);
+}
+.readout-unknown {
+  color: var(--color-text-warning);
+}
+
+.plain-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
