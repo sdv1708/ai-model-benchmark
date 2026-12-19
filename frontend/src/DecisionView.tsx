@@ -23,6 +23,7 @@ import { TextInput } from '@astryxdesign/core/TextInput'
 import { VisuallyHidden } from '@astryxdesign/core/VisuallyHidden'
 import { VStack } from '@astryxdesign/core/VStack'
 import { usePendingFocus } from './usePendingFocus'
+import { CheckMeter } from './charts'
 import { evaluateDecision } from './decisions'
 import type {
   ConstraintEvidence,
@@ -191,6 +192,9 @@ function EvidenceList({ evidence }: { evidence: ConstraintEvidence[] }) {
               </HStack>
             </HStack>
             <Readout item={item} />
+            {item.actual !== null && item.target !== null && item.outcome !== 'unknown' && (
+              <CheckMeter actual={item.actual} limit={item.target} outcome={item.outcome} />
+            )}
             <Text type="supporting" color="secondary" as="p">
               {evidenceExplanation(item)}
             </Text>

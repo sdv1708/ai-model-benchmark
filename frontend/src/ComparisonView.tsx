@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Banner } from '@astryxdesign/core/Banner'
+import { Card } from '@astryxdesign/core/Card'
 import { Grid } from '@astryxdesign/core/Grid'
 import { Heading } from '@astryxdesign/core/Heading'
 import { HStack } from '@astryxdesign/core/HStack'
@@ -13,9 +14,11 @@ import {
 } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
-import type { AlignedConfiguration, ComparisonResponse } from './comparisons'
+import { SERIES_SLOTS, SweepChart } from './charts'
+import type { ChartSeries } from './charts'
+import type { AlignedConfiguration, ComparisonResponse, ConfigurationKey } from './comparisons'
 import type { PerformanceRecord } from './workbooks'
-import { DataTable, decimal, SectionHeader, SelectField } from './ui'
+import { DataTable, decimal, SectionHeader, SelectField, whole } from './ui'
 
 function configurationLabel(configuration: AlignedConfiguration) {
   const { input_length, output_length, cache_percentage, batch_size } = configuration.key
@@ -67,6 +70,106 @@ function ModelTable({
         })}
       </TableBody>
     </DataTable>
+  )
+}
+
+/** One line per model: the chosen workload at every batch size its workbook projects. */
+function sweepSeries(
+  data: ComparisonResponse,
+  key: ConfigurationKey,
+  pick: (record: PerformanceRecord) => number,
+): ChartSeries[] {
+  return data.models.slice(0, SERIES_SLOTS).flatMap((model, slot) => {
+    const points = new Map<number, number>()
+    for (const workbook of data.workbooks) {
+      if (workbook.model_name !== model || workbook.profile_id !== key.profile_id) continue
+      for (const record of workbook.records) {
+        const sameWorkload =
+          record.input_length === key.input_length &&
+          record.output_length === key.output_length &&
+          record.cache_percentage === key.cache_percentage
+        if (sameWorkload && !points.has(record.batch_size)) {
+          points.set(record.batch_size, pick(record))
+        }
+      }
+    }
+    if (points.size === 0) return []
+    return [
+      {
+        name: model,
+        slot,
+        points: [...points].sort((a, b) => a[0] - b[0]).map(([x, y]) => ({ x, y })),
+      },
+    ]
+  })
+}
+
+const sweepMetrics = [
+  {
+    title: 'Total capacity',
+    unit: 'tok/s',
+    pick: (record: PerformanceRecord) => record.throughput,
+    format: (value: number) => whole.format(value),
+  },
+  {
+    title: 'Generation speed per user',
+    unit: 'tok/s/user',
+    pick: (record: PerformanceRecord) => record.gen_speed,
+    format: (value: number) => decimal.format(value),
+  },
+  {
+    title: 'Time to first token',
+    unit: 'ms',
+    pick: (record: PerformanceRecord) => record.ttft_ms,
+    format: (value: number) => whole.format(value),
+  },
+]
+
+function SweepCharts({
+  data,
+  selected,
+}: {
+  data: ComparisonResponse
+  selected: AlignedConfiguration
+}) {
+  const charts = sweepMetrics.map((metric) => ({
+    metric,
+    series: sweepSeries(data, selected.key, metric.pick),
+  }))
+  const hasSweep = charts.some(({ series }) => series.some((item) => item.points.length > 1))
+  if (!hasSweep) return null
+  const dropped = data.models.length - SERIES_SLOTS
+  return (
+    <VStack gap={3}>
+      <VStack gap={2}>
+        <Heading level={3}>Across batch sizes</Heading>
+        <Text color="secondary" as="p">
+          The same profile, input, output and cache share at every batch size each workbook
+          projects. Capacity usually rises with batch size while each user waits longer.
+        </Text>
+      </VStack>
+      <Card padding={5}>
+        <Grid columns={{ minWidth: 280, max: 3 }} gap={6}>
+          {charts.map(({ metric, series }) => (
+            <SweepChart
+              key={metric.title}
+              title={metric.title}
+              unit={metric.unit}
+              xLabel="Batch size"
+              series={series}
+              format={metric.format}
+              markX={selected.key.batch_size}
+            />
+          ))}
+        </Grid>
+      </Card>
+      {dropped > 0 && (
+        <Text type="supporting" color="secondary" as="p">
+          The charts show the first {SERIES_SLOTS} models. The tables below include all{' '}
+          {data.models.length}.
+        </Text>
+      )}
+    </VStack>
   )
 }
 
@@ -171,6 +274,8 @@ export default function ComparisonView({
               No matching projection: {selected.missing_models.join(', ')}.
             </Text>
           )}
+
+          <SweepCharts data={data} selected={selected} />
 
           <VStack gap={2}>
             <Heading level={3}>Customer view</Heading>

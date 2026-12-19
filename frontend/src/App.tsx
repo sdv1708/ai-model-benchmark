@@ -30,6 +30,38 @@ import type { ComparisonResponse } from './comparisons'
 import { loadSampleWorkbook } from './workbooks'
 import type { NormalizedWorkbook, PerformanceRecord } from './workbooks'
 import { DataTable, decimal, percent, whole } from './ui'
+import { SweepChart } from './charts'
+import type { ChartSeries } from './charts'
+
+/** Illustrative curves for the empty state; the page labels them as example data. */
+const exampleSeries: ChartSeries[] = [
+  {
+    name: 'Model A',
+    slot: 0,
+    points: [
+      { x: 1, y: 120 },
+      { x: 2, y: 230 },
+      { x: 4, y: 430 },
+      { x: 8, y: 780 },
+      { x: 16, y: 1300 },
+      { x: 32, y: 1950 },
+      { x: 64, y: 2400 },
+    ],
+  },
+  {
+    name: 'Model B',
+    slot: 1,
+    points: [
+      { x: 1, y: 150 },
+      { x: 2, y: 290 },
+      { x: 4, y: 520 },
+      { x: 8, y: 760 },
+      { x: 16, y: 950 },
+      { x: 32, y: 1020 },
+      { x: 64, y: 1050 },
+    ],
+  },
+]
 
 function RecordTable({ records }: { records: PerformanceRecord[] }) {
   return (
@@ -301,17 +333,37 @@ export default function App() {
           </>
         ) : (
           !loading && (
-            <Card variant="muted" padding={8}>
-              {/* Plain markup: Astryx EmptyState announces itself when it reappears,
-                  which adds a second, empty alert region next to the upload error. */}
-              <VStack gap={2} align="center">
-                <Icon icon="upload" color="secondary" size="lg" />
-                <Heading level={2}>No workbook loaded</Heading>
-                <Text as="p" color="secondary">
-                  Choose workbooks or load the sample to compare projections here.
-                </Text>
-              </VStack>
-            </Card>
+            <VStack paddingBlock={6}>
+              <Grid columns={{ minWidth: 320, max: 2 }} gap={10} className="empty-preview">
+                {/* Plain markup: Astryx EmptyState announces itself when it reappears,
+                    which adds a second, empty alert region next to the upload error. */}
+                <VStack gap={3}>
+                  <Icon icon="upload" color="secondary" size="lg" />
+                  <Heading level={2}>No workbook loaded</Heading>
+                  <Text as="p" color="secondary">
+                    Choose workbooks or load the sample to compare projections here.
+                  </Text>
+                  <Text as="p" color="secondary">
+                    Each model becomes a line across its batch sizes, and each customer limit
+                    becomes a rule it has to clear.
+                  </Text>
+                </VStack>
+                <Card padding={5}>
+                  <SweepChart
+                    title="Example: total capacity"
+                    unit="tok/s"
+                    xLabel="Batch size"
+                    series={exampleSeries}
+                    format={(value) => whole.format(value)}
+                    limit={{ label: 'Your limit', value: 1500 }}
+                    interactive={false}
+                  />
+                  <Text type="supporting" color="secondary" as="p">
+                    Example data, not from a workbook.
+                  </Text>
+                </Card>
+              </Grid>
+            </VStack>
           )
         )}
 

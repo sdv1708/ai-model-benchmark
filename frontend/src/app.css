@@ -215,3 +215,214 @@ body {
   border: 0;
   min-inline-size: 0;
 }
+
+/* Charts. Series colors are the validated categorical slots, stepped for each mode;
+   everything else uses theme tokens. Text never takes a series color. */
+.chart {
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
+  --series-6: light-dark(#008a17, #0aac23);
+  --series-7: light-dark(#6a4ce2, #9887ef);
+  --series-8: light-dark(#ec4647, #eb6263);
+  --chart-surface: var(--color-background-card);
+  position: relative;
+  margin: 0;
+  min-inline-size: 0;
+}
+.chart .series-1 {
+  --series: var(--series-1);
+}
+.chart .series-2 {
+  --series: var(--series-2);
+}
+.chart .series-3 {
+  --series: var(--series-3);
+}
+.chart .series-4 {
+  --series: var(--series-4);
+}
+.chart .series-5 {
+  --series: var(--series-5);
+}
+.chart .series-6 {
+  --series: var(--series-6);
+}
+.chart .series-7 {
+  --series: var(--series-7);
+}
+.chart .series-8 {
+  --series: var(--series-8);
+}
+
+.chart-caption {
+  display: flex;
+  gap: var(--spacing-2);
+  align-items: baseline;
+  margin-block-end: var(--spacing-2);
+}
+.chart-title {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+.chart-unit,
+.chart-legend {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.chart-unit {
+  font-family: var(--font-family-code);
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+  margin: 0 0 var(--spacing-2);
+  padding: 0;
+  list-style: none;
+}
+.chart-legend li {
+  display: inline-flex;
+  gap: var(--spacing-1);
+  align-items: center;
+}
+.chart-key {
+  display: inline-block;
+  inline-size: 0.875rem;
+  block-size: 2px;
+  border-radius: 1px;
+  background: var(--series);
+}
+.chart-key-mark {
+  inline-size: 1px;
+  block-size: 0.75rem;
+  background: var(--color-border-emphasized);
+}
+.chart-plot {
+  display: block;
+  overflow: visible;
+}
+.chart-plot:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+  border-radius: var(--radius-inner);
+}
+.chart-grid {
+  stroke: var(--color-border);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.chart-tick {
+  font-family: var(--font-family-code);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  fill: var(--color-text-secondary);
+}
+.chart-end-label {
+  font-size: var(--text-supporting-size);
+  fill: var(--color-text-primary);
+}
+.chart-mark {
+  stroke: var(--color-border-emphasized);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.chart-limit {
+  stroke: var(--color-text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.chart-crosshair {
+  stroke: var(--color-text-secondary);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.chart-line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart-dot {
+  fill: var(--series);
+  stroke: var(--chart-surface);
+  stroke-width: 2;
+}
+.chart-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+.chart-tooltip {
+  position: absolute;
+  inset-block-start: var(--spacing-8);
+  z-index: 1;
+  display: grid;
+  gap: var(--spacing-1);
+  min-inline-size: 10rem;
+  padding: var(--spacing-2) var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-popover);
+  box-shadow: var(--shadow-med);
+  font-size: var(--text-supporting-size);
+  pointer-events: none;
+}
+.chart-tooltip-head {
+  color: var(--color-text-secondary);
+}
+.chart-tooltip-row {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: var(--spacing-2);
+  align-items: center;
+}
+.chart-tooltip-row strong {
+  font-family: var(--font-family-code);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+.chart-tooltip-row span:last-child {
+  color: var(--color-text-secondary);
+}
+
+/* A check's meter: the fill carries the outcome, the track is a lighter step of the
+   same hue, and the limit is a short rule in the secondary text color. */
+.meter {
+  position: relative;
+  max-inline-size: 28rem;
+  block-size: 0.5rem;
+  margin-block: var(--spacing-1);
+  border-radius: var(--radius-full);
+}
+.meter-met {
+  background: var(--color-success-muted);
+}
+.meter-unmet {
+  background: var(--color-error-muted);
+}
+.meter-fill {
+  block-size: 100%;
+  border-radius: var(--radius-full);
+}
+.meter-met .meter-fill {
+  background: var(--color-success);
+}
+.meter-unmet .meter-fill {
+  background: var(--color-error);
+}
+.meter-limit {
+  position: absolute;
+  inset-block: calc(var(--spacing-1) * -1);
+  inline-size: 2px;
+  margin-inline-start: -1px;
+  border-radius: 1px;
+  background: var(--color-text-primary);
+}
+
+.empty-preview {
+  align-items: center;
+}

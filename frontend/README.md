@@ -45,13 +45,14 @@ They do not identify original worksheet coordinates.
 | File                                     | Responsibility                                                   |
 | ---------------------------------------- | ---------------------------------------------------------------- |
 | `src/App.tsx`                            | Application state, upload coordination, and active selections.   |
-| `src/ComparisonView.tsx`                 | Aligned model configurations.                                    |
+| `src/ComparisonView.tsx`                 | Aligned model configurations and batch-size charts.              |
 | `src/DecisionView.tsx`                   | Requirement form and decision evidence.                          |
 | `src/EngineeringView.tsx`                | Diagnostic metrics, trends, and anomaly sources.                 |
 | `src/workbooks.ts`, `src/comparisons.ts` | Workbook and comparison contracts and helpers.                   |
 | `src/decisions.ts`, `src/engineering.ts` | Analysis contracts and helpers.                                  |
+| `src/charts.tsx`                         | Sweep line chart and the meter under each customer check.        |
 | `src/ui.tsx`, `src/usePendingFocus.ts`   | Shared table, select, and section parts; pending focus behavior. |
-| `src/app.css`                            | Layout and the few styles Astryx components do not cover.        |
+| `src/app.css`                            | Layout, chart styles, and what Astryx components do not cover.   |
 | `src/themes/bench/benchTheme.ts`         | Astryx theme source: fonts, accent color, heading weights.       |
 | `tests/`                                 | Browser journeys and synthetic fixture generation.               |
 
